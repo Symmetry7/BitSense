@@ -55,12 +55,30 @@ perspective calibration (cm scale) ───┘                        │
 
 **Belt speed check (clip 1):** the tape-based belt speed was compared with a second, independent measurement, the movement of the cloth's stripe. The results were 2.14 vs 2.13 cm/s and 2.04 vs 1.84 cm/s over two 8–10 s windows.
 
-## Known limitations and what I would do next
+## Where it fails: objects hiding behind each other
 
-- **Occlusion** (one object hidden behind another) is the main error. A single angled camera cannot always separate them by shape. Fixes, from cheapest to most expensive:
-  - mount the camera more top-down (less overlap)
-  - add guide rails so objects pass in single file
-  - use a small detector (e.g. YOLO-nano) trained on a few hundred frames of the real product
+This is the main weakness. You can see it in the demo, so here is the full story.
+
+**What happens.** When two objects are close together *across* the belt, one ends up in front of the other from the camera's point of view. Examples: the bottle standing in front of the earbud case in clip 2, the 2 rolls + bottle cluster in clip 3, the two stacked rolls in clip 6. To the camera they become one single shape, and the system counts them as **one object**. All 4 misses in the results table are this case.
+
+**What works.** Objects that touch *side by side* still leave a small "waist" between them (like the two rolls in clip 2). The system finds that waist and splits them correctly, so "touching" by itself is handled. The problem is only "one object hidden behind another".
+
+**Why it happens.** The camera is mounted low and at an angle (about 45°), like many existing CCTV cameras. From that angle, a taller object in front can cover part of the object behind it. From the pixels alone there is really no clean edge left to cut on.
+
+**What I tried, and why I did not keep it.**
+- *Splitting by colour* (a black case + a white bottle = 2 colours): it also split single objects that have two colours, such as the bottle's blue cap and white body.
+- *Estimating "this blob is 2× bigger than normal, so it must be 2 objects"*: on an angled camera the same object measured anywhere from ~100 to ~300 cm², so size could not tell one from two.
+- *Re-counting an object whose track restarts right after the line*: this created double counts.
+
+Every one of these turned some misses into **false extra counts**. On a factory line, I think over-counting is worse than under-counting, because it creates stock that does not exist. So I kept the system strict: currently **0 false counts**, with occlusion reported as a known miss.
+
+**How I would fix it on a real line** (cheapest first):
+1. **Mount the camera more top-down** (60–90°). Objects can't hide behind each other when you look from above. This is the standard way to place a camera over a conveyor, and it costs nothing in code.
+2. **Guide rails** so products move in single file. Most real lines already do this, and then objects can only touch end-to-end, which the system splits.
+3. **A small detector** (e.g. YOLO-nano) trained on a few hundred frames of the real product. It can learn what a partly hidden object looks like. It would replace only the detection step; the calibration, belt speed, tracking and counting stay the same.
+
+## Other limitations
+
 - **The colour approach assumes the belt colour differs from the products.** On a real belt, learn the belt appearance (or use background modelling of the moving belt) instead.
 - **Calibration** uses the cloth stripe for the perspective. In a factory this would be a one-time install step: a printed board, or 4 clicked points.
 - **The test camera moved between some recordings** (clips 1, 2, 3 and 4–6 are different positions). The system recalibrates itself at the start of each video. A real CCTV camera stays fixed, so this would run once.
