@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+output/clip*_out.mp4
+NOTES_FOR_VINAYAK.md
